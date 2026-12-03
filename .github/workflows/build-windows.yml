@@ -10,12 +10,14 @@ on:
     branches: ["main"]
     paths:
       - "app_web.py"
+      - "diagnostico_ocr.py"
       - "requirements.txt"
       - "desktop/**"
       - ".github/workflows/build-windows.yml"
   pull_request:
     paths:
       - "app_web.py"
+      - "diagnostico_ocr.py"
       - "requirements.txt"
       - "desktop/**"
       - ".github/workflows/build-windows.yml"
@@ -43,16 +45,27 @@ jobs:
       - name: Embutir o Tesseract e os idiomas
         shell: pwsh
         run: |
-          choco install tesseract --no-progress -y
+          # Versão fixa: sem ela, cada build pegava a mais nova do dia, e o OCR mudava
+          # de comportamento sem ninguém mexer no programa.
+          choco install tesseract --version 5.5.3.20260724 --no-progress -y
           $origem = "C:\Program Files\Tesseract-OCR"
           New-Item -ItemType Directory -Force -Path desktop\tesseract\tessdata | Out-Null
           Copy-Item "$origem\*" desktop\tesseract -Recurse -Force
-          # português e detecção de orientação (o app usa os dois); "standard", não "fast",
-          # para manter a precisão medida em Linux
-          foreach ($idioma in @("por", "osd", "eng")) {
-            $destino = "desktop\tesseract\tessdata\$idioma.traineddata"
-            Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata/raw/main/$idioma.traineddata" -OutFile $destino
+          # Português e inglês: os mesmos arquivos do Linux onde a extração foi validada
+          # (tessdata_fast 4.1.0, empacotado pelo Debian/Ubuntu como tesseract-ocr-por e
+          # -eng 1:4.1.0). O hash garante que são idênticos byte a byte.
+          $idiomas = @{
+            "por" = "c4932b937207a9514b7514d518b931a99938c02a28a5a5a553f8599ed58b7deb"
+            "eng" = "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
           }
+          foreach ($idioma in $idiomas.Keys) {
+            $destino = "desktop\tesseract\tessdata\$idioma.traineddata"
+            Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/$idioma.traineddata" -OutFile $destino
+            $hash = (Get-FileHash $destino -Algorithm SHA256).Hash.ToLower()
+            if ($hash -ne $idiomas[$idioma]) { throw "$idioma.traineddata difere do validado: $hash" }
+          }
+          # detecção de orientação: só existe o modelo do repositório padrão
+          Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata/raw/4.1.0/osd.traineddata" -OutFile desktop\tesseract\tessdata\osd.traineddata
           & desktop\tesseract\tesseract.exe --version
           $env:TESSDATA_PREFIX = "$PWD\desktop\tesseract\tessdata"
           & desktop\tesseract\tesseract.exe --list-langs

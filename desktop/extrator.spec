@@ -17,7 +17,9 @@ RAIZ = Path(SPECPATH).parent
 
 datas = [(str(RAIZ / "app_web.py"), ".")]
 binaries = []
-hiddenimports = ["streamlit.runtime.scriptrunner.magic_funcs"]
+# diagnostico_ocr é importado pelo app (que o PyInstaller não analisa, porque o
+# Streamlit o executa como script) e pelo lançador.
+hiddenimports = ["streamlit.runtime.scriptrunner.magic_funcs", "diagnostico_ocr"]
 
 # Pacotes cujos dados/estáticos/binários precisam ir junto: o Streamlit serve seu próprio
 # front-end, o pypdfium2 carrega biblioteca nativa, e numpy/OpenCV/pandas têm extensões em C
