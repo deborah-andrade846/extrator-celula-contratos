@@ -27,15 +27,30 @@ def raiz_recursos() -> Path:
 
 
 def preparar_tesseract() -> None:
-    """Deixa o Tesseract embutido visível para o pytesseract, se ele veio junto."""
+    """Faz o app usar o Tesseract embutido, e só ele, se ele veio junto.
+
+    Não basta pôr a pasta no PATH: um TESSDATA_PREFIX definido no computador, ou
+    outro Tesseract instalado pela empresa, pode trocar o OCR sem aviso — e cada
+    versão erra de um jeito. Por isso o binário é fixado pelo caminho completo e a
+    pasta de idiomas é sempre a do pacote. O valor que o computador tinha fica
+    guardado para o diagnóstico mostrar.
+    """
     pasta = raiz_recursos() / "tesseract"
     binario = pasta / ("tesseract.exe" if os.name == "nt" else "tesseract")
     if not binario.exists():
         return  # sem OCR embutido: o app degrada sozinho e avisa na tela
     os.environ["PATH"] = f"{pasta}{os.pathsep}{os.environ.get('PATH', '')}"
+    os.environ["EXTRATOR_TESSERACT_DIR"] = str(pasta)
+    os.environ.setdefault("EXTRATOR_TESSDATA_PREFIX_ORIGINAL",
+                          os.environ.get("TESSDATA_PREFIX", ""))
     tessdata = pasta / "tessdata"
     if tessdata.is_dir():
         os.environ["TESSDATA_PREFIX"] = str(tessdata)
+    try:
+        import pytesseract
+        pytesseract.pytesseract.tesseract_cmd = str(binario)
+    except Exception:
+        pass  # o --verificar acusa a falta do pytesseract
 
 
 def caminho_do_app() -> Path:
@@ -98,6 +113,9 @@ def verificar_pacote() -> int:
     responde em /healthz sem sequer executar o script do app.
     """
     falhas = []
+    # Antes de tudo: o app, já no teste abaixo, deve enxergar o OCR do pacote.
+    preparar_tesseract()
+    sys.path.insert(0, str(raiz_recursos()))
 
     for modulo in ("numpy", "cv2", "pandas", "pdfplumber", "pypdfium2",
                    "openpyxl", "xlsxwriter", "pytesseract", "streamlit"):
@@ -133,18 +151,25 @@ def verificar_pacote() -> int:
         return 1
     print("App: executa sem erro.")
 
-    preparar_tesseract()
-    try:
-        import pytesseract
-        versao = pytesseract.get_tesseract_version()
-        idiomas = sorted(pytesseract.get_languages())
-    except Exception as erro:
-        print(f"FALHOU OCR: {erro}")
+    import diagnostico_ocr
+    diag = diagnostico_ocr.diagnosticar()
+    print(diag.relatorio())
+    if not diag.disponivel:
+        print(f"FALHOU OCR: {diag.erro}")
         return 1
-    if "por" not in idiomas:
-        print(f"FALHOU OCR: falta o idioma português (encontrados: {idiomas})")
+    # Falhas de montagem do pacote barram o build. O autoteste de leitura só é
+    # mostrado: ele mede o Tesseract da máquina, e é o número a acompanhar.
+    if "por" not in diag.idiomas:
+        print(f"FALHOU OCR: falta o idioma português (encontrados: {diag.idiomas})")
         return 1
-    print(f"OCR: Tesseract {versao} | idiomas: {', '.join(idiomas)}")
+    if diag.embutido is False:
+        print(f"FALHOU OCR: o pacote usou um Tesseract de fora dele ({diag.binario})")
+        return 1
+    if diag.modelo_por != "fast":
+        print(f"FALHOU OCR: o português embutido não é o modelo validado "
+              f"({diag.modelo_por or 'não encontrado'})")
+        return 1
+    print(f"OCR: Tesseract {diag.versao} | idiomas: {', '.join(diag.idiomas)}")
     return 0
 
 

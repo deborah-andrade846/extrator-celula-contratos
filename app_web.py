@@ -22,6 +22,8 @@ from functools import lru_cache
 import gc
 import unicodedata
 
+import diagnostico_ocr
+
 # ==================== CONFIGURAÇÕES GLOBAIS ====================
 COLUNAS_CONFIG = {
     # Apartamento e Observação entram depois do Total, de propósito: as seis primeiras
@@ -97,6 +99,11 @@ def ocr_disponivel() -> bool:
     except Exception:
         logger.warning("Tesseract não encontrado: OCR desabilitado nesta execução.")
         return False
+
+@st.cache_resource(show_spinner="Conferindo o OCR deste computador...")
+def diagnostico_do_ocr() -> diagnostico_ocr.Diagnostico:
+    """Diagnóstico do OCR, uma vez por execução do programa (leva cerca de 1 s)."""
+    return diagnostico_ocr.diagnosticar()
 
 def avisar_ocr_indisponivel(contexto: str = "") -> None:
     """Mostra um aviso único e legível quando o OCR foi pedido mas não há Tesseract."""
@@ -1641,6 +1648,24 @@ with st.sidebar:
     atualizar_estatisticas()
     st.markdown("---")
 
+    # O mesmo PDF sai certo num computador e com lançamentos perdidos em outro quando
+    # o Tesseract é outro. O diagnóstico mostra qual está rodando e mede a leitura,
+    # sem depender de ninguém abrir um terminal.
+    if ocr_disponivel():
+        _diag = diagnostico_do_ocr()
+        with st.expander("🩺 Diagnóstico do OCR", expanded=bool(_diag.alertas)):
+            if _diag.alertas:
+                for _alerta in _diag.alertas:
+                    st.warning(_alerta)
+            else:
+                st.success("OCR igual ao validado.")
+            st.caption(f"Tesseract {_diag.versao} · português {_diag.modelo_por or '?'}")
+            for _teste in _diag.testes:
+                st.caption(f"Autoteste {_teste.rotulo}: {_teste.acertos}/{_teste.total} campos "
+                           f"(referência {_teste.referencia})")
+            st.download_button("📄 Baixar relatório para a T.I.", _diag.relatorio(),
+                               file_name="diagnostico_ocr.txt", mime="text/plain")
+
 tipo = st.radio("1. Tipo de relatório:", 
                 options=["fiscal", "hotel", "exames", "refeicoes"],
                 format_func=lambda x: {
@@ -1667,6 +1692,10 @@ usar_ocr = False
 if tipo in ["fiscal", "refeicoes", "hotel"]:
     if ocr_disponivel():
         usar_ocr = st.checkbox("🔍 OCR Alta Precisão (recomendado para PDFs escaneados ou com falhas)")
+        if diagnostico_do_ocr().alertas:
+            st.warning("⚠️ O OCR deste computador está diferente do validado: confira os "
+                       "extratos digitalizados com atenção. Detalhes em 🩺 Diagnóstico do OCR, "
+                       "na barra lateral.")
     else:
         st.checkbox("🔍 OCR Alta Precisão (indisponível neste ambiente)",
                     value=False, disabled=True, help=MSG_OCR_INDISPONIVEL)

@@ -83,6 +83,20 @@ brew install tesseract tesseract-lang               # macOS
 
 No Windows, o executável da seção 1 já traz tudo embutido.
 
+### Diagnóstico do OCR
+
+O mesmo PDF pode sair certo num computador e com lançamentos perdidos em outro,
+quando o Tesseract é outro. Na barra lateral, **🩺 Diagnóstico do OCR** mostra qual
+Tesseract está rodando, de onde vieram os idiomas, se há outro Tesseract no PATH, e
+roda um autoteste com linhas no formato do extrato do hotel, comparado com a
+configuração validada (Linux, Tesseract 5.3.4, português *fast*). O botão **Baixar
+relatório para a T.I.** gera um `.txt` com tudo isso. O mesmo relatório sai em
+`ExtratorApoena.exe --verificar` e em `python diagnostico_ocr.py`.
+
+O programa de Windows usa sempre o Tesseract que vem com ele (versão fixa
+5.5.3.20260724, com os mesmos arquivos de idioma do Linux, conferidos por hash),
+mesmo que o computador tenha outro instalado ou um `TESSDATA_PREFIX` definido.
+
 Sem o Tesseract o app **continua funcionando**: a opção "OCR Alta Precisão"
 aparece desabilitada e os arquivos que exigiriam OCR mostram um aviso explicando
 o motivo, em vez de derrubar a execução.
